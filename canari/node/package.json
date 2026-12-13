@@ -1,0 +1,11 @@
+{
+  "name": "canari-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Projet jouet appele par la CI de ce depot pour verifier le contrat de node-ci.yml.",
+  "scripts": {
+    "lint": "node --check index.js",
+    "test": "node index.js --test",
+    "build": "node index.js --build"
+  }
+}
