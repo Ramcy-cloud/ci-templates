@@ -1,0 +1,96 @@
+# CI de ce dépôt. Les six autres workflows sont tous en « workflow_call » : sans ce
+# fichier, rien ne s'exécute ici et une erreur n'apparaît que sur la CI d'un projet
+# consommateur, après déplacement du tag « v1 ».
+#
+# Deux filets, de nature différente :
+#   - « lint » valide la forme (syntaxe YAML, expressions ${{ }}, actions, et shellcheck
+#     sur chaque bloc run) ;
+#   - « canari-* » valide le contrat : chaque workflow réutilisable est réellement appelé
+#     sur le projet jouet de « canari/ ». Renommer une entrée ou changer son type casse
+#     ces jobs ici, avant que « v1 » ne bouge.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # L'image officielle embarque shellcheck et pyflakes : les blocs « run: » sont
+      # analysés en même temps que le YAML. Version figée, relevée à la main.
+      - name: Valider les workflows
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+  canari-node:
+    name: Canari node-ci
+    uses: ./.github/workflows/node-ci.yml
+    with:
+      working-directory: canari/node
+      node-version: "22"
+      lint-command: npm run lint
+      test-command: npm test
+      build-command: npm run build
+      env: |
+        CANARI=1
+      artifact-name: canari-node
+      artifact-path: canari/node/dist
+      artifact-retention-days: 1
+
+  canari-python:
+    name: Canari python-ci
+    uses: ./.github/workflows/python-ci.yml
+    with:
+      working-directory: canari/python
+      python-version: "3.11"
+      requirements-file: requirements.txt
+      setup-command: python -c "print('preparation')"
+      test-command: pytest -q
+      env: |
+        CANARI=1
+
+  canari-docker:
+    name: Canari docker-build-check
+    uses: ./.github/workflows/docker-build-check.yml
+    with:
+      images: '[{"name": "canari", "context": "canari/image"}]'
+
+  # « artifact-delivery.yml » et « docker-delivery.yml » publient derrière un
+  # environnement GitHub : les appeler ici demanderait une validation manuelle à
+  # chaque pull request, et publierait une image jouet sur ghcr.io. Ils ne sont
+  # couverts que par actionlint. « verifie-base-pr.yml » ne s'exécute que dans le
+  # contexte d'une pull request de son dépôt appelant.
+  recapitulatif:
+    name: Récapitulatif
+    runs-on: ubuntu-latest
+    needs: [lint, canari-node, canari-python, canari-docker]
+    if: always()
+    steps:
+      - name: Écrire le récapitulatif
+        shell: bash
+        env:
+          RESULTATS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Résultat de la CI"
+            echo '```json'
+            echo "$RESULTATS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if echo "$RESULTATS" | grep -q '"result": "failure"'; then exit 1; fi

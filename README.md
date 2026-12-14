@@ -221,6 +221,27 @@ jobs:
       images: '[{"name": "backend", "context": "backend"}]'
 ```
 
+## CI et flux de branches de ce dépôt
+
+Les workflows d'ici sont tous en `on: workflow_call`, donc aucun ne s'exécute de lui-même.
+[`ci.yml`](.github/workflows/ci.yml) est le seul workflow de ce dépôt qui se déclenche :
+sur chaque pull request et sur chaque push vers `main` ou `dev`, il pose deux filets.
+
+| Job | Ce qu'il valide |
+| --- | --- |
+| `actionlint` | La forme : syntaxe YAML, expressions `${{ }}`, `uses:`, et **shellcheck sur chaque bloc `run:`** (l'image officielle `rhysd/actionlint` embarque shellcheck) |
+| `canari-node`, `canari-python`, `canari-docker` | Le **contrat** : chaque workflow réutilisable est réellement appelé sur le projet jouet de [`canari/`](canari). Renommer une entrée ou changer son type fait échouer la CI ici, avant que `v1` ne bouge |
+
+`artifact-delivery.yml` et `docker-delivery.yml` ne sont pas canarisés : ils publient derrière un
+environnement GitHub, les appeler à chaque pull request demanderait une validation manuelle et
+publierait une image jouet sur `ghcr.io`. `verifie-base-pr.yml` ne s'exécute que dans le contexte
+d'une pull request de son dépôt appelant. Ces trois-là restent couverts par `actionlint`.
+
+**Flux de branches.** `dev` est la branche d'intégration : une branche de travail part de `dev` et
+sa pull request cible `dev`. `main` n'est mis à jour que par une pull request `dev` → `main`, et le
+tag `v1` n'est déplacé que depuis `main`. Comme `v1` est la référence utilisée par tous les projets
+du compte, une modification ne doit jamais atteindre `main` sans être passée par `dev`.
+
 ## Versions des actions utilisées
 
 `actions/checkout@v7`, `actions/setup-python@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`,
