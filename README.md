@@ -104,6 +104,7 @@ Publie chaque image sous `ghcr.io/<propriétaire>/<dépôt><separator><name>`, *
 | `environment` | `production` | Environnement GitHub du job : c'est lui qui porte la validation manuelle |
 | `ref` | commit déclencheur | Commit à livrer (utile avec `workflow_run`) |
 | `separator` | `/` | `/` → `ghcr.io/owner/depot/backend`, `-` → `ghcr.io/owner/depot-backend` |
+| `build-args` | – | Arguments de build (`CLE=valeur`, un par ligne) passés à **toutes** les images |
 | `free-disk-space` | `false` | Libère de l'espace disque sur le runner |
 
 Le job appelant doit accorder `packages: write`.
@@ -118,7 +119,22 @@ jobs:
     with:
       images: '[{"name": "backend", "context": "backend"}]'
       environment: production
+      build-args: |
+        CODE_COMMIT=${{ github.sha }}
 ```
+
+**`build-args`** renseigne les `ARG` déclarés dans le Dockerfile. Le tag de l'image et le label
+`org.opencontainers.image.revision` disent déjà à quel commit elle correspond, mais seulement de
+l'extérieur : un programme qui tourne dans le conteneur n'a ni dépôt Git ni binaire `git` pour le
+retrouver. Un `ARG` est le seul chemin par lequel cette information entre dans l'image.
+
+```dockerfile
+ARG CODE_COMMIT=inconnu
+ENV CODE_COMMIT=${CODE_COMMIT}
+```
+
+Deux limites à connaître : les arguments s'appliquent à **toutes** les images de la matrice, et un
+`ARG` reste lisible dans les métadonnées de l'image publiée, donc **aucun secret** n'a sa place ici.
 
 ### `artifact-delivery.yml`
 
