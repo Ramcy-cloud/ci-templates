@@ -248,7 +248,9 @@ du compte, une modification ne doit jamais atteindre `main` sans être passée p
 `actions/download-artifact@v8`, `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`.
 Chaque workflow déclare des `permissions` minimales (`contents: read`, plus `packages: write` ou `actions: read` uniquement là où c'est nécessaire).
 
-`verifie-base-pr.yml` n'utilise aucune action : il lit le contexte de l'événement et n'a donc pas besoin de checkout. Les noms de branches y passent par l'environnement et jamais par une interpolation dans le script, pour qu'un nom contenant des métacaractères du shell ne puisse pas s'exécuter.
+`verifie-base-pr.yml` n'utilise aucune action : il lit le contexte de l'événement et n'a donc pas besoin de checkout.
+
+**Règle tenue par tous les workflows d'ici** : une valeur qui entre dans un bloc `run:` passe par `env:`, jamais par une interpolation `${{ }}` dans le script, pour qu'une valeur contenant des métacaractères du shell ne puisse pas s'exécuter. Les `${{ }}` restent légitimes hors `run:` (`name:`, `if:`, `with:`, `environment:`, `working-directory:`), où ils ne sont pas interprétés par un shell.
 
 ## Licence
 

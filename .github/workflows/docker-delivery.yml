@@ -100,9 +100,10 @@ jobs:
         shell: bash
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
+          NAME: ${{ matrix.image.name }}
         run: |
           {
-            echo "### Image publiée : ${{ matrix.image.name }}"
+            echo "### Image publiée : $NAME"
             echo '```'
             echo "$TAGS"
             echo '```'
