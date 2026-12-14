@@ -104,6 +104,7 @@ Publie chaque image sous `ghcr.io/<propriétaire>/<dépôt><separator><name>`, *
 | `environment` | `production` | Environnement GitHub du job : c'est lui qui porte la validation manuelle |
 | `ref` | commit déclencheur | Commit à livrer (utile avec `workflow_run`) |
 | `separator` | `/` | `/` → `ghcr.io/owner/depot/backend`, `-` → `ghcr.io/owner/depot-backend` |
+| `build-args` | – | Arguments de build (`CLE=valeur`, un par ligne) passés à **toutes** les images |
 | `free-disk-space` | `false` | Libère de l'espace disque sur le runner |
 
 Le job appelant doit accorder `packages: write`.
@@ -118,7 +119,22 @@ jobs:
     with:
       images: '[{"name": "backend", "context": "backend"}]'
       environment: production
+      build-args: |
+        CODE_COMMIT=${{ github.sha }}
 ```
+
+**`build-args`** renseigne les `ARG` déclarés dans le Dockerfile. Le tag de l'image et le label
+`org.opencontainers.image.revision` disent déjà à quel commit elle correspond, mais seulement de
+l'extérieur : un programme qui tourne dans le conteneur n'a ni dépôt Git ni binaire `git` pour le
+retrouver. Un `ARG` est le seul chemin par lequel cette information entre dans l'image.
+
+```dockerfile
+ARG CODE_COMMIT=inconnu
+ENV CODE_COMMIT=${CODE_COMMIT}
+```
+
+Deux limites à connaître : les arguments s'appliquent à **toutes** les images de la matrice, et un
+`ARG` reste lisible dans les métadonnées de l'image publiée, donc **aucun secret** n'a sa place ici.
 
 ### `artifact-delivery.yml`
 
@@ -221,13 +237,36 @@ jobs:
       images: '[{"name": "backend", "context": "backend"}]'
 ```
 
+## CI et flux de branches de ce dépôt
+
+Les workflows d'ici sont tous en `on: workflow_call`, donc aucun ne s'exécute de lui-même.
+[`ci.yml`](.github/workflows/ci.yml) est le seul workflow de ce dépôt qui se déclenche :
+sur chaque pull request et sur chaque push vers `main` ou `dev`, il pose deux filets.
+
+| Job | Ce qu'il valide |
+| --- | --- |
+| `actionlint` | La forme : syntaxe YAML, expressions `${{ }}`, `uses:`, et **shellcheck sur chaque bloc `run:`** (l'image officielle `rhysd/actionlint` embarque shellcheck) |
+| `canari-node`, `canari-python`, `canari-docker` | Le **contrat** : chaque workflow réutilisable est réellement appelé sur le projet jouet de [`canari/`](canari). Renommer une entrée ou changer son type fait échouer la CI ici, avant que `v1` ne bouge |
+
+`artifact-delivery.yml` et `docker-delivery.yml` ne sont pas canarisés : ils publient derrière un
+environnement GitHub, les appeler à chaque pull request demanderait une validation manuelle et
+publierait une image jouet sur `ghcr.io`. `verifie-base-pr.yml` ne s'exécute que dans le contexte
+d'une pull request de son dépôt appelant. Ces trois-là restent couverts par `actionlint`.
+
+**Flux de branches.** `dev` est la branche d'intégration : une branche de travail part de `dev` et
+sa pull request cible `dev`. `main` n'est mis à jour que par une pull request `dev` → `main`, et le
+tag `v1` n'est déplacé que depuis `main`. Comme `v1` est la référence utilisée par tous les projets
+du compte, une modification ne doit jamais atteindre `main` sans être passée par `dev`.
+
 ## Versions des actions utilisées
 
 `actions/checkout@v7`, `actions/setup-python@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`,
 `actions/download-artifact@v8`, `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`.
 Chaque workflow déclare des `permissions` minimales (`contents: read`, plus `packages: write` ou `actions: read` uniquement là où c'est nécessaire).
 
-`verifie-base-pr.yml` n'utilise aucune action : il lit le contexte de l'événement et n'a donc pas besoin de checkout. Les noms de branches y passent par l'environnement et jamais par une interpolation dans le script, pour qu'un nom contenant des métacaractères du shell ne puisse pas s'exécuter.
+`verifie-base-pr.yml` n'utilise aucune action : il lit le contexte de l'événement et n'a donc pas besoin de checkout.
+
+**Règle tenue par tous les workflows d'ici** : une valeur qui entre dans un bloc `run:` passe par `env:`, jamais par une interpolation `${{ }}` dans le script, pour qu'une valeur contenant des métacaractères du shell ne puisse pas s'exécuter. Les `${{ }}` restent légitimes hors `run:` (`name:`, `if:`, `with:`, `environment:`, `working-directory:`), où ils ne sont pas interprétés par un shell.
 
 ## Licence
 

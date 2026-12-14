@@ -7,6 +7,10 @@
 # (Docker refuse les majuscules, or « Ramcy-cloud » en contient).
 # Tags publiés : <sha complet du commit> et latest.
 #
+# « build-args » renseigne les ARG du Dockerfile : c'est ce qui permet à une image de
+# porter en elle le commit qui l'a construite, là où le tag et le label OCI ne le disent
+# qu'à l'extérieur de l'image.
+#
 # L'appelant doit accorder « packages: write » au job qui appelle ce workflow.
 name: Docker delivery (réutilisable)
 
@@ -31,6 +35,14 @@ on:
         description: "Séparateur entre le nom du dépôt et le nom de l'image (« / » ou « - »)."
         type: string
         default: "/"
+      build-args:
+        description: >-
+          Arguments de build passés à toutes les images, au format « CLE=valeur », un par ligne.
+          Renseigne les « ARG » déclarés dans le Dockerfile : c'est le seul moyen pour un programme
+          en conteneur de connaître, par exemple, le commit qui a construit son image.
+          Les valeurs restent lisibles dans les métadonnées de l'image publiée : aucun secret ici.
+        type: string
+        default: ""
       free-disk-space:
         description: "Libère ~20 Go sur le runner avant le build (utile pour les images lourdes)."
         type: boolean
@@ -91,6 +103,7 @@ jobs:
           context: ${{ matrix.image.context }}
           file: ${{ matrix.image.dockerfile || format('{0}/Dockerfile', matrix.image.context) }}
           push: true
+          build-args: ${{ inputs.build-args }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -100,9 +113,10 @@ jobs:
         shell: bash
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
+          NAME: ${{ matrix.image.name }}
         run: |
           {
-            echo "### Image publiée : ${{ matrix.image.name }}"
+            echo "### Image publiée : $NAME"
             echo '```'
             echo "$TAGS"
             echo '```'

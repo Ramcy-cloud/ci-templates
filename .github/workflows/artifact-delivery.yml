@@ -53,9 +53,11 @@ jobs:
 
       - name: Contenu livré
         shell: bash
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
         run: |
           {
-            echo "### Paquet livré : livraison-${{ inputs.sha || github.sha }}"
+            echo "### Paquet livré : livraison-$SHA"
             echo '```'
             find livraison -maxdepth 2 | sort
             echo '```'
